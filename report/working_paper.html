@@ -1,0 +1,1493 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.19">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Alexander Van Voorhis, MBA, MS Data Analytics">
+<meta name="dcterms.date" content="2026-12-21">
+
+<title>Time-Localized Signal Extraction in Non-Stationary Financial Series via MODWT and Scale-Normalized Realized Laplace Volatility</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="working_paper_files/libs/clipboard/clipboard.min.js"></script>
+<script src="working_paper_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="working_paper_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="working_paper_files/libs/quarto-html/popper.min.js"></script>
+<script src="working_paper_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="working_paper_files/libs/quarto-html/anchor.min.js"></script>
+<link href="working_paper_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="working_paper_files/libs/quarto-html/quarto-syntax-highlighting-bf27225e3a48a9273f3daa8f8e829971.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="working_paper_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="working_paper_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="working_paper_files/libs/bootstrap/bootstrap-215b371544c282197b31c8aa00ce3677.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+  <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Table of contents</h2>
+   
+  <ul>
+  <li><a href="#abstract" id="toc-abstract" class="nav-link active" data-scroll-target="#abstract"><span class="header-section-number">1</span> Abstract</a></li>
+  <li><a href="#motivation-shortcomings-of-prior-approaches" id="toc-motivation-shortcomings-of-prior-approaches" class="nav-link" data-scroll-target="#motivation-shortcomings-of-prior-approaches"><span class="header-section-number">2</span> 1. Motivation &amp; Shortcomings of Prior Approaches</a></li>
+  <li><a href="#mathematical-framework" id="toc-mathematical-framework" class="nav-link" data-scroll-target="#mathematical-framework"><span class="header-section-number">3</span> 2. Mathematical Framework</a>
+  <ul class="collapse">
+  <li><a href="#shift-invariant-modwt-multi-resolution-analysis" id="toc-shift-invariant-modwt-multi-resolution-analysis" class="nav-link" data-scroll-target="#shift-invariant-modwt-multi-resolution-analysis"><span class="header-section-number">3.1</span> 2.1 Shift-Invariant MODWT &amp; Multi-Resolution Analysis</a></li>
+  <li><a href="#finite-sample-boundary-width-accounting" id="toc-finite-sample-boundary-width-accounting" class="nav-link" data-scroll-target="#finite-sample-boundary-width-accounting"><span class="header-section-number">3.2</span> 2.2 Finite-Sample Boundary Width Accounting</a></li>
+  <li><a href="#scale-normalized-realized-laplace-volatility" id="toc-scale-normalized-realized-laplace-volatility" class="nav-link" data-scroll-target="#scale-normalized-realized-laplace-volatility"><span class="header-section-number">3.3</span> 2.3 Scale-Normalized Realized Laplace Volatility</a></li>
+  </ul></li>
+  <li><a href="#strictly-partitioned-two-tool-architecture" id="toc-strictly-partitioned-two-tool-architecture" class="nav-link" data-scroll-target="#strictly-partitioned-two-tool-architecture"><span class="header-section-number">4</span> 3. Strictly Partitioned Two-Tool Architecture</a>
+  <ul class="collapse">
+  <li><a href="#tool-1-forensic-look-back-engine-forensic_mra.py" id="toc-tool-1-forensic-look-back-engine-forensic_mra.py" class="nav-link" data-scroll-target="#tool-1-forensic-look-back-engine-forensic_mra.py"><span class="header-section-number">4.1</span> 3.1 Tool 1: Forensic Look-Back Engine (<code>forensic_mra.py</code>)</a></li>
+  <li><a href="#tool-2-strictly-causal-look-forward-monitor-causal_monitor.py" id="toc-tool-2-strictly-causal-look-forward-monitor-causal_monitor.py" class="nav-link" data-scroll-target="#tool-2-strictly-causal-look-forward-monitor-causal_monitor.py"><span class="header-section-number">4.2</span> 3.2 Tool 2: Strictly Causal Look-Forward Monitor (<code>causal_monitor.py</code>)</a></li>
+  </ul></li>
+  <li><a href="#validation-testbed-benchmark-suite" id="toc-validation-testbed-benchmark-suite" class="nav-link" data-scroll-target="#validation-testbed-benchmark-suite"><span class="header-section-number">5</span> 4. Validation Testbed &amp; Benchmark Suite</a>
+  <ul class="collapse">
+  <li><a href="#synthetic-96-month-broken-corporate-pl-broken_pnl_96m.csv-seed-42" id="toc-synthetic-96-month-broken-corporate-pl-broken_pnl_96m.csv-seed-42" class="nav-link" data-scroll-target="#synthetic-96-month-broken-corporate-pl-broken_pnl_96m.csv-seed-42"><span class="header-section-number">5.1</span> 4.1 Synthetic 96-Month “Broken Corporate P&amp;L” (<code>broken_pnl_96m.csv</code>, <code>seed = 42</code>)</a></li>
+  <li><a href="#real-world-macro-proxies-legacy-baselines-milestone-5-verified" id="toc-real-world-macro-proxies-legacy-baselines-milestone-5-verified" class="nav-link" data-scroll-target="#real-world-macro-proxies-legacy-baselines-milestone-5-verified"><span class="header-section-number">5.2</span> 4.2 Real-World Macro Proxies &amp; Legacy Baselines (Milestone 5 — Verified)</a></li>
+  <li><a href="#head-to-head-benchmark-results-milestone-6-verified" id="toc-head-to-head-benchmark-results-milestone-6-verified" class="nav-link" data-scroll-target="#head-to-head-benchmark-results-milestone-6-verified"><span class="header-section-number">5.3</span> 4.3 Head-to-Head Benchmark Results (Milestone 6 — Verified)</a></li>
+  </ul></li>
+  <li><a href="#engineering-verification-calibration-log" id="toc-engineering-verification-calibration-log" class="nav-link" data-scroll-target="#engineering-verification-calibration-log"><span class="header-section-number">6</span> 5. Engineering Verification &amp; Calibration Log</a>
+  <ul class="collapse">
+  <li><a href="#automated-test-suite-progression" id="toc-automated-test-suite-progression" class="nav-link" data-scroll-target="#automated-test-suite-progression"><span class="header-section-number">6.1</span> 5.1 Automated Test Suite Progression</a></li>
+  <li><a href="#multi-seed-calibration-diagnostics-100-seeds-n-96-locked-m4-defaults" id="toc-multi-seed-calibration-diagnostics-100-seeds-n-96-locked-m4-defaults" class="nav-link" data-scroll-target="#multi-seed-calibration-diagnostics-100-seeds-n-96-locked-m4-defaults"><span class="header-section-number">6.2</span> 5.2 Multi-Seed Calibration Diagnostics (100 Seeds, <code>n = 96</code>, Locked M4 Defaults)</a></li>
+  </ul></li>
+  <li><a href="#known-limitations-trade-offs-future-enhancements" id="toc-known-limitations-trade-offs-future-enhancements" class="nav-link" data-scroll-target="#known-limitations-trade-offs-future-enhancements"><span class="header-section-number">7</span> 6. Known Limitations, Trade-Offs &amp; Future Enhancements</a>
+  <ul class="collapse">
+  <li><a href="#warmup-horizon-vs.-harmonic-parsimony" id="toc-warmup-horizon-vs.-harmonic-parsimony" class="nav-link" data-scroll-target="#warmup-horizon-vs.-harmonic-parsimony"><span class="header-section-number">7.1</span> 6.1 Warmup Horizon vs.&nbsp;Harmonic Parsimony</a></li>
+  <li><a href="#resolved-verification-items" id="toc-resolved-verification-items" class="nav-link" data-scroll-target="#resolved-verification-items"><span class="header-section-number">7.2</span> 6.2 Resolved Verification Items</a></li>
+  </ul></li>
+  <li><a href="#current-repository-milestone-checkpoint" id="toc-current-repository-milestone-checkpoint" class="nav-link" data-scroll-target="#current-repository-milestone-checkpoint"><span class="header-section-number">8</span> 7. Current Repository &amp; Milestone Checkpoint</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references"><span class="header-section-number">9</span> References</a></li>
+  </ul>
+<div class="quarto-alternate-formats"><h2>Other Formats</h2><ul><li><a href="working_paper.pdf"><i class="bi bi-file-pdf"></i>PDF</a></li></ul></div></nav>
+</div>
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Time-Localized Signal Extraction in Non-Stationary Financial Series via MODWT and Scale-Normalized Realized Laplace Volatility</h1>
+<p class="subtitle lead">Working Paper &amp; Engineering Checkpoint - Milestones 1-6 Verified, R waveslim Oracle Passed</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Alexander Van Voorhis, MBA, MS Data Analytics </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 21, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<blockquote class="blockquote">
+<p><strong>Checkpoint Status:</strong> Working paper documenting methodology, mathematical corrections, verification logs, calibration findings, and head-to-head benchmarks through <strong>Milestone 6</strong>. <code>private_engine</code> is verified at <strong>73 passed, 0 skipped</strong> (including R <code>waveslim</code> oracle parity verified via <code>E:\R-4.5.2\bin\Rscript.exe</code>). <strong>Milestone 5</strong> (106-month U.S. Census EITS panel, <code>2018-01-01</code> to <code>2026-10-01</code>) and <strong>Milestone 6</strong> (<code>private_engine/scripts/run_benchmarks.py</code>) are verified end-to-end with CSVs and figures exported under <code>public_showcase/artifacts/</code>.</p>
+</blockquote>
+<section id="abstract" class="level2" data-number="1">
+<h2 data-number="1" class="anchored" data-anchor-id="abstract"><span class="header-section-number">1</span> Abstract</h2>
+<p>Monthly corporate financial time series frequently violate the stationarity assumptions of classical FP&amp;A and spectral forecasting tools. Accounts routinely exhibit mutating seasonality, abrupt volatility regime shifts, heavy-tailed accounting adjustments, and slow compounding drift. This project extends prior global Fourier Harmonic–Realized Laplace Transform (RLT) work into the time–scale domain by pairing the shift-invariant <strong>Maximal Overlap Discrete Wavelet Transform (MODWT)</strong> with a <strong>scale-normalized RLT dispersion estimator</strong>. Rather than pursuing theoretical novelty, the goal is a reproducible, mathematically auditable, production-oriented toolkit separated strictly into two incompatible operational modes: <strong>Tool 1</strong> (retrospective forensic Multi-Resolution Analysis) and <strong>Tool 2</strong> (strictly causal look-forward monthly close monitoring). Automated <code>pytest</code> verification enforces filter axioms, exact variance conservation, analytical group-delay compensation, and bit-for-bit invariance against future data corruption.</p>
+<hr>
+</section>
+<section id="motivation-shortcomings-of-prior-approaches" class="level2" data-number="2">
+<h2 data-number="2" class="anchored" data-anchor-id="motivation-shortcomings-of-prior-approaches"><span class="header-section-number">2</span> 1. Motivation &amp; Shortcomings of Prior Approaches</h2>
+<ul>
+<li><strong>Legacy FP&amp;A Baselines:</strong> Additive/multiplicative Holt-Winters smoothing, classical STL with trailing moving averages, and static variance materiality rules (<code>±%</code> / <code>±$</code>) smear structural breaks across trailing windows and overreact to isolated accounting pull-forwards, true-ups, or double-postings.</li>
+<li><strong>Global Fourier Methods (Prior Work):</strong> Global Discrete Fourier Transforms (DFT) assume frequency amplitude and phase remain constant across the entire historical window. When customer ordering cadence migrates mid-series (for example, from Q4 peaks toward Q2/Q3), a global harmonic basis compromises across both regimes—degrading run-rate accuracy and delaying detection.</li>
+<li><strong>Honest Corrections Carried Forward from Prior Thesis Work:</strong>
+<ol type="1">
+<li><em>Dollar-Scale Underflow:</em> In daily log-return applications (<span class="math inline">\(r_t \approx 10^{-2}\)</span>), evaluating <span class="math inline">\(e^{-u r_t^2}\)</span> at <span class="math inline">\(u = 1.0\)</span> stays numerically well-behaved. Applied directly to dollar-denominated P&amp;L details (<span class="math inline">\(\tilde{W}_{j,t} \approx \$10{,}000\)</span>), squaring produces <span class="math inline">\(10^8\)</span> and <span class="math inline">\(e^{-u \tilde{W}_{j,t}^2}\)</span> underflows to <code>0.0</code>. All RLT calculations in this project operate on <strong>pilot-scale-normalized coefficients</strong>.</li>
+<li><em>Global Stationarity Ceiling:</em> Replacing the global Fourier basis with shift-invariant MODWT localizes seasonal and variance structure in time as well as frequency.</li>
+<li><em>Filter-Terminology Precision:</em> Among compactly supported orthogonal wavelets, only Haar is strictly symmetric. <code>LA(8)</code> is <em>approximately</em> linear-phase (least asymmetric); strict zero-phase cancellation holds for the <strong>MODWT MRA reconstruction</strong> (<span class="math inline">\(\tilde{D}_j, \tilde{S}_J\)</span>), not the raw one-pass analysis filter.</li>
+</ol></li>
+</ul>
+<hr>
+</section>
+<section id="mathematical-framework" class="level2" data-number="3">
+<h2 data-number="3" class="anchored" data-anchor-id="mathematical-framework"><span class="header-section-number">3</span> 2. Mathematical Framework</h2>
+<section id="shift-invariant-modwt-multi-resolution-analysis" class="level3" data-number="3.1">
+<h3 data-number="3.1" class="anchored" data-anchor-id="shift-invariant-modwt-multi-resolution-analysis"><span class="header-section-number">3.1</span> 2.1 Shift-Invariant MODWT &amp; Multi-Resolution Analysis</h3>
+<p>Unlike the decimated DWT—which constrains sample lengths to powers of two (<span class="math inline">\(N = 2^J\)</span>) and alters coefficients under calendar shifts—the <strong>MODWT</strong> rescales orthogonal scaling and wavelet filters via the Quadrature Mirror Filter (QMF) relation <span class="math inline">\(h_l = (-1)^l g_{L-1-l}\)</span>:</p>
+<p><span class="math display">\[
+\tilde{g}_l = \frac{g_l}{\sqrt{2}}, \qquad \tilde{h}_l = \frac{h_l}{\sqrt{2}}
+\]</span></p>
+<p>and inserts <span class="math inline">\(2^{j-1} - 1\)</span> zeros between taps (<em>à trous</em> pyramid algorithm). This yields exact <strong>shift-invariance</strong> on arbitrary corporate sample lengths and an exact additive Multi-Resolution Analysis (MRA):</p>
+<p><span class="math display">\[
+X_t = \sum_{j=1}^{J} \tilde{D}_{j,t} + \tilde{S}_{J,t}
+\]</span></p>
+<p>For monthly P&amp;L series (<span class="math inline">\(J = 3\)</span>), each scale maps directly to an interpretable FP&amp;A horizon:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Component</th>
+<th style="text-align: left;">Effective Band (Monthly)</th>
+<th style="text-align: left;">Operational Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Detail <span class="math inline">\(\tilde{D}_1\)</span> (<span class="math inline">\(j=1\)</span>)</td>
+<td style="text-align: left;">2–4 months</td>
+<td style="text-align: left;">Billing cutoffs, quarter-end pull-forwards, short-term timing noise</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Detail <span class="math inline">\(\tilde{D}_2\)</span> (<span class="math inline">\(j=2\)</span>)</td>
+<td style="text-align: left;">4–8 months</td>
+<td style="text-align: left;">Semi-annual promotions, rebate cadences, project bursts</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Detail <span class="math inline">\(\tilde{D}_3\)</span> (<span class="math inline">\(j=3\)</span>)</td>
+<td style="text-align: left;">8–16 months</td>
+<td style="text-align: left;">Time-localized annual seasonality (exposes phase/amplitude mutations)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Smooth <span class="math inline">\(\tilde{S}_3\)</span></td>
+<td style="text-align: left;">16+ months</td>
+<td style="text-align: left;">Underlying multi-year structural run-rate</td>
+</tr>
+</tbody>
+</table>
+<p>Implemented filter families follow Percival &amp; Walden (2000) Table 109 and Brandon Whitcher’s R <code>waveslim</code> package: <strong>Haar</strong> (<span class="math inline">\(L=2\)</span>, 1 vanishing moment), <strong>Daubechies <code>D(4)</code></strong> (<span class="math inline">\(L=4\)</span>, 2 vanishing moments; annihilates linear trends), and <strong>Least Asymmetric <code>LA(8)</code></strong> (<span class="math inline">\(L=8\)</span>, 4 vanishing moments; annihilates up to cubic polynomials).</p>
+</section>
+<section id="finite-sample-boundary-width-accounting" class="level3" data-number="3.2">
+<h3 data-number="3.2" class="anchored" data-anchor-id="finite-sample-boundary-width-accounting"><span class="header-section-number">3.2</span> 2.2 Finite-Sample Boundary Width Accounting</h3>
+<p>For a base filter of length <span class="math inline">\(L\)</span>, the effective MODWT support width at scale <span class="math inline">\(j\)</span> is:</p>
+<p><span class="math display">\[
+L_j = (2^j - 1)(L - 1) + 1
+\]</span></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Wavelet</th>
+<th style="text-align: center;">Base Length <span class="math inline">\(L\)</span></th>
+<th style="text-align: center;"><span class="math inline">\(L_1\)</span></th>
+<th style="text-align: center;"><span class="math inline">\(L_2\)</span></th>
+<th style="text-align: center;"><span class="math inline">\(L_3\)</span> (Annual)</th>
+<th style="text-align: center;">Clean Obs on <span class="math inline">\(N=60\)</span></th>
+<th style="text-align: center;">Clean Obs on <span class="math inline">\(N=96\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>haar</code></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">4</td>
+<td style="text-align: center;">8</td>
+<td style="text-align: center;">53</td>
+<td style="text-align: center;">89</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>d4</code></td>
+<td style="text-align: center;">4</td>
+<td style="text-align: center;">4</td>
+<td style="text-align: center;">10</td>
+<td style="text-align: center;">22</td>
+<td style="text-align: center;">39</td>
+<td style="text-align: center;">75</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>la8</code></td>
+<td style="text-align: center;">8</td>
+<td style="text-align: center;">8</td>
+<td style="text-align: center;">22</td>
+<td style="text-align: center;">50</td>
+<td style="text-align: center;">11</td>
+<td style="text-align: center;">47</td>
+</tr>
+</tbody>
+</table>
+<p>A 60-month history leaves only 11 boundary-free observations at <span class="math inline">\(j = 3\)</span> under <code>LA(8)</code>—too thin for reliable variance-homogeneity break testing. Primary evaluations were therefore standardized on <strong>96-month (8-year)</strong> series, matching the 2018–2026 macro proxy span.</p>
+</section>
+<section id="scale-normalized-realized-laplace-volatility" class="level3" data-number="3.3">
+<h3 data-number="3.3" class="anchored" data-anchor-id="scale-normalized-realized-laplace-volatility"><span class="header-section-number">3.3</span> 2.3 Scale-Normalized Realized Laplace Volatility</h3>
+<p>Wavelet detail coefficients <span class="math inline">\(\tilde{W}_{j,t}\)</span> are structurally zero-mean (<span class="math inline">\(\sum h_l = 0\)</span>). Each scale <span class="math inline">\(j\)</span> is normalized by a robust pilot scale <span class="math inline">\(s_j = \text{MAD}(|\tilde{W}_j|) \times 1.4826\)</span> (with IQR and sample-std fallbacks if more than 50% of values coincide), forming <span class="math inline">\(z_{j,t} = \tilde{W}_{j,t} / s_j\)</span>. The empirical Realized Laplace Transform is:</p>
+<p><span class="math display">\[
+\hat{\mathcal{L}}_j(u) = \frac{1}{N_j} \sum_{t} e^{-u z_{j,t}^2}
+\]</span></p>
+<p>Inverting the Gaussian Laplace identity <span class="math inline">\(E[e^{-u Z^2}] = (1 + 2u\sigma_z^2)^{-1/2}\)</span> returns a jump-robust standard deviation in native dollar units:</p>
+<p><span class="math display">\[
+\hat{\sigma}_{j,\text{RLT}} = s_j \sqrt{\frac{1}{2u}\left(\hat{\mathcal{L}}_j(u)^{-2} - 1\right)}
+\]</span></p>
+<p><strong>Multi-Tap Contamination Adjustment (<span class="math inline">\(u = 0.5 \to 1.0\)</span>):</strong> Under contamination fraction <span class="math inline">\(\epsilon\)</span>, approximate variance inflation behaves as:</p>
+<p><span class="math display">\[
+\frac{\hat{\sigma}_{\text{RLT}}^2}{\sigma_{\text{true}}^2} \approx \frac{1}{(1-\epsilon)^2} + \frac{1}{2u}\left(\frac{1}{(1-\epsilon)^2} - 1\right)
+\]</span></p>
+<p>Because an 8-tap <code>LA(8)</code> filter spreads a single-month accounting spike across multiple adjacent detail taps (~4% raw spikes become ~15% coefficient contamination), raising <span class="math inline">\(u\)</span> from <span class="math inline">\(0.5\)</span> to <strong><code>1.0</code></strong> in both Tool 1 and Tool 2 halves the second inflation term while preserving Gaussian consistency.</p>
+<p><strong>Non-Destructive Huber–Laplace Dampening:</strong> Rather than hard-clipping observations (<code>VisuShrink</code> / <code>SureShrink</code>), observations inside the core band (<span class="math inline">\(|z_t| \le c\)</span>, default <span class="math inline">\(c = 2.0\)</span>) retain weight <span class="math inline">\(1.0\)</span>, while extreme tails attenuate smoothly via:</p>
+<p><span class="math display">\[
+w_t = \exp\!\left(-0.5 \cdot \max(0, |z_t| - c)^2\right)
+\]</span></p>
+<hr>
+</section>
+</section>
+<section id="strictly-partitioned-two-tool-architecture" class="level2" data-number="4">
+<h2 data-number="4" class="anchored" data-anchor-id="strictly-partitioned-two-tool-architecture"><span class="header-section-number">4</span> 3. Strictly Partitioned Two-Tool Architecture</h2>
+<p>Retrospective historical diagnosis and real-time close monitoring have incompatible causality constraints. The codebase enforces a hard partition inside <code>private_engine/src/wavelet_engine/</code> sharing a single pure-NumPy core (<code>modwt_core.py</code>) and RLT module (<code>rlt_scale.py</code>).</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Dimension</th>
+<th style="text-align: left;">Tool 1: Forensic Look-Back (<code>forensic_mra.py</code>)</th>
+<th style="text-align: left;">Tool 2: Causal Look-Forward (<code>causal_monitor.py</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>Operational Question</strong></td>
+<td style="text-align: left;"><em>“What drove volatility historically, and when did seasonality or variance shift?”</em></td>
+<td style="text-align: left;"><em>“Is this month’s close noise, an isolated spike, or a live structural shift?”</em></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Allowed Wavelets</strong></td>
+<td style="text-align: left;"><code>la8</code> (default), <code>d4</code>, <code>haar</code></td>
+<td style="text-align: left;"><code>haar</code>, <code>d4</code> only (<code>la8</code> raises <code>ValueError</code>)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Boundary Mode</strong></td>
+<td style="text-align: left;">Reflection padding (<span class="math inline">\(2N\)</span>) for MRA; interior subset for unbiased variance</td>
+<td style="text-align: left;">Strictly causal expanding window <span class="math inline">\([0 \dots t]\)</span>; <code>NaN</code> burn-in for <span class="math inline">\(t &lt; L_j - 1\)</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Mathematical Guarantee</strong></td>
+<td style="text-align: left;">Zero-phase MRA reconstruction, exact ANOVA conservation (<span class="math inline">\(&lt; 10^{-10}\)</span>), Percival EDF</td>
+<td style="text-align: left;"><strong>Bit-for-bit zero future leakage</strong> verified under <span class="math inline">\(+10^9\)</span> future corruption</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Primary Output</strong></td>
+<td style="text-align: left;">Multi-scale variance autopsy, Spike Inflation Ratio, ICSS break tests, seasonal mutation scan</td>
+<td style="text-align: left;">Monthly CFO Close Scorecard (<code>Warmup</code> / <code>Noise</code> / <code>Watch</code> / <code>Persistent Signal</code>)</td>
+</tr>
+</tbody>
+</table>
+<section id="tool-1-forensic-look-back-engine-forensic_mra.py" class="level3" data-number="4.1">
+<h3 data-number="4.1" class="anchored" data-anchor-id="tool-1-forensic-look-back-engine-forensic_mra.py"><span class="header-section-number">4.1</span> 3.1 Tool 1: Forensic Look-Back Engine (<code>forensic_mra.py</code>)</h3>
+<ul>
+<li><strong>Calendar-Aligned Interior Coefficients:</strong> Extracts strictly boundary-free coefficients <span class="math inline">\(t \in [L_j - 1, N - 1]\)</span> and shifts backward by the exact <code>LA(8)</code> phase advance <span class="math inline">\(|\nu_j^{(H)}| = 2^{j-1}(L - 1) - 3\)</span> (4, 11, and 25 months for <span class="math inline">\(j = 1, 2, 3\)</span>).</li>
+<li><strong>Percival Autocorrelation-Adjusted EDF:</strong> Because MODWT does not downsample, adjacent coefficients are serially correlated. Scale confidence intervals use <span class="math inline">\(\eta_1 = M_j (\hat{\nu}_j^2)^2 / (2 A_j)\)</span> (with <span class="math inline">\(A_j = 0.5 s_0^2 + \sum_{\tau=1}^K s_\tau^2\)</span>) alongside the bandpass approximation <span class="math inline">\(\eta_3 = \max(M_j / 2^j, 1)\)</span> in <span class="math inline">\(\chi^2\)</span> bounds.</li>
+<li><strong>RLT-Protected ICSS Variance Break Test:</strong> Implements Whitcher, Guttorp, &amp; Percival’s (2000) normalized cumulative sum-of-squares (<span class="math inline">\(D\)</span> statistic) with Bartlett-tapered <span class="math inline">\(\eta_{\text{eff}}\)</span> and asymptotic Kolmogorov–Smirnov <span class="math inline">\(p\)</span>-values on <span class="math inline">\(T = \sqrt{\eta_{\text{eff}} / 2} \, D\)</span>. Continuous RLT dampening (<code>core_z = 2.5</code>, <code>u = 1.0</code>) keeps isolated spikes from fabricating permanent variance breaks while passing sustained regime shifts.</li>
+<li><strong>Piecewise Least-Squares Seasonal Mutation Scan:</strong> Evaluates every candidate split <span class="math inline">\(k\)</span> (minimum 2 years per side) on zero-phase MRA detail <span class="math inline">\(\tilde{D}_3\)</span> by <strong>minimizing pooled Sum of Squared Errors</strong> <span class="math inline">\(\text{SSE}(k) = \text{SSE}_{\text{pre}}(k) + \text{SSE}_{\text{post}}(k)\)</span> across 12-month calendar profiles, paired with an SSE-reduction threshold (<code>0.45</code>), normalized <span class="math inline">\(L_2\)</span> profile shift (<code>0.70</code>), correlation check (<code>0.50</code>), and scale-1 RLT noise-floor guard.</li>
+</ul>
+</section>
+<section id="tool-2-strictly-causal-look-forward-monitor-causal_monitor.py" class="level3" data-number="4.2">
+<h3 data-number="4.2" class="anchored" data-anchor-id="tool-2-strictly-causal-look-forward-monitor-causal_monitor.py"><span class="header-section-number">4.2</span> 3.2 Tool 2: Strictly Causal Look-Forward Monitor (<code>causal_monitor.py</code>)</h3>
+<ul>
+<li><strong>Exact Analytical Scaling Group Delay:</strong> Because <span class="math inline">\(\sum \tilde{g}_l = 1\)</span> at every level, the iterated <em>à trous</em> cascade accumulates exact first-moment lag:</li>
+</ul>
+<p><span class="math display">\[
+\delta_j = (2^j - 1) \sum_{l=0}^{L-1} l \, \tilde{g}_l
+\]</span></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 17%">
+<col style="width: 21%">
+<col style="width: 21%">
+<col style="width: 21%">
+<col style="width: 17%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Causal Filter</th>
+<th style="text-align: center;"><span class="math inline">\(\delta_1\)</span> (mo)</th>
+<th style="text-align: center;"><span class="math inline">\(\delta_2\)</span> (mo)</th>
+<th style="text-align: center;"><span class="math inline">\(\delta_3\)</span> (mo, Default Trend)</th>
+<th style="text-align: left;">Exact Closed Form</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>haar</code> (<span class="math inline">\(L=2\)</span>)</td>
+<td style="text-align: center;">0.50</td>
+<td style="text-align: center;">1.50</td>
+<td style="text-align: center;">3.50</td>
+<td style="text-align: left;"><span class="math inline">\((2^j - 1) \cdot \tfrac{1}{2}\)</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>d4</code> (<span class="math inline">\(L=4\)</span>)</td>
+<td style="text-align: center;">0.634</td>
+<td style="text-align: center;">1.90</td>
+<td style="text-align: center;">4.44</td>
+<td style="text-align: left;"><span class="math inline">\((2^j - 1) \cdot \tfrac{3 - \sqrt{3}}{2}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>For any linear trend <span class="math inline">\(\alpha + \beta t\)</span>, <span class="math inline">\(V_{j,t}^{(\text{causal})} + \delta_j \beta = \alpha + \beta t\)</span> holds identically to machine precision.</p>
+<ul>
+<li><strong>RLT–IRLS Warmup (<code>warmup = 24</code>):</strong> Fits an 8-parameter linear + 12/6/4-month harmonic basis strictly on <code>x[:24]</code> via iteratively reweighted RLT least squares with degrees-of-freedom residual scaling <span class="math inline">\(\sqrt{n / (n - p)}\)</span>.</li>
+<li><strong>Velocity-Stabilized State Update:</strong> Tracks structural run-rate at <code>trend_level = 3</code> (<span class="math inline">\(\tilde{S}_3\)</span>) using the fixed-gain velocity conversion <span class="math inline">\(\Delta \hat{b} = \gamma_b \cdot \frac{w_{\text{eff}} e_t}{\delta_3 + 1}\)</span> with <span class="math inline">\(\gamma_b = 0.015\)</span> normally and <span class="math inline">\(\gamma_b = 0.35\)</span> upon confirmed drift.</li>
+<li><strong>Three Persistence-Gated Close Detectors:</strong>
+<ol type="1">
+<li><em>Seasonal / Structural Shift:</em> Shewhart watch threshold <code>watch_z = 3.0</code> (<code>|z_t| &gt;= 3.0</code> against strictly prior trailing-24 RLT <span class="math inline">\(\sigma_e\)</span>, excluding current error <span class="math inline">\(e_t\)</span>); <strong>2-of-4 recent closes</strong> (<code>watch_window = 4</code>) confirm a shift while bridging single-month seasonal zero-crossings.</li>
+<li><em>Trend / Drift Shift:</em> Continuous spike-gated Huberized two-sided CUSUM (<code>k = 0.5</code>, <code>h = 5.0</code>, clip <span class="math inline">\(\pm 1.75\sigma\)</span>; weighted by <span class="math inline">\(w_{\text{RLT}}\)</span> outside confirmed seasonal hits so an isolated accounting spike cannot independently force a drift alarm).</li>
+<li><em>Variance Regime Shift:</em> Two consecutive closes with causal MODWT Scale-1 (<span class="math inline">\(W_1\)</span>) trailing-16 vs.&nbsp;strictly earlier expanding RLT <span class="math inline">\(\sigma\)</span> ratio <span class="math inline">\(\ge 1.75\)</span>.</li>
+</ol></li>
+</ul>
+<hr>
+</section>
+</section>
+<section id="validation-testbed-benchmark-suite" class="level2" data-number="5">
+<h2 data-number="5" class="anchored" data-anchor-id="validation-testbed-benchmark-suite"><span class="header-section-number">5</span> 4. Validation Testbed &amp; Benchmark Suite</h2>
+<section id="synthetic-96-month-broken-corporate-pl-broken_pnl_96m.csv-seed-42" class="level3" data-number="5.1">
+<h3 data-number="5.1" class="anchored" data-anchor-id="synthetic-96-month-broken-corporate-pl-broken_pnl_96m.csv-seed-42"><span class="header-section-number">5.1</span> 4.1 Synthetic 96-Month “Broken Corporate P&amp;L” (<code>broken_pnl_96m.csv</code>, <code>seed = 42</code>)</h3>
+<p>Span: <code>2019-01</code> to <code>2026-12</code> (96 months per account). Summary generated directly by <code>public_showcase/src/showcase/synthetic_pnl.py</code>:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 13%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Account</th>
+<th style="text-align: left;">Regime Type</th>
+<th style="text-align: right;">Mean Actual (<span class="math inline">\() | Std Actual (\)</span>)</th>
+<th style="text-align: right;">Spikes</th>
+<th style="text-align: center;">True Break <code>t</code></th>
+<th style="text-align: center;">Structural Design</th>
+<th style="text-align: left;"></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>rev_stable_seasonal</code></td>
+<td style="text-align: left;"><code>stationary_control</code></td>
+<td style="text-align: right;">556,782.16</td>
+<td style="text-align: right;">45,877.59</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: left;">Linear + 12/4-mo harmonics; <span class="math inline">\(\sigma = 9{,}500\)</span></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>rev_mutating_seasonality</code></td>
+<td style="text-align: left;"><code>mutating_seasonality</code></td>
+<td style="text-align: right;">520,932.76</td>
+<td style="text-align: right;">56,128.11</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">48</td>
+<td style="text-align: left;">Q4 peak (<code>38k</code>) flips to Jun peak (<code>62k</code>) at <code>t=48</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>cogs_variance_regime</code></td>
+<td style="text-align: left;"><code>variance_regime_switch</code></td>
+<td style="text-align: right;">338,789.79</td>
+<td style="text-align: right;">23,262.30</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">54</td>
+<td style="text-align: left;">Noise <span class="math inline">\(\sigma\)</span> jumps <span class="math inline">\(2.5\times\)</span> (<code>6.5k</code> <span class="math inline">\(\to\)</span> <code>16.25k</code>)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>opex_heavy_tail_spikes</code></td>
+<td style="text-align: left;"><code>heavy_tail_spikes</code></td>
+<td style="text-align: right;">197,751.62</td>
+<td style="text-align: right;">14,598.34</td>
+<td style="text-align: center;">4</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: left;">Isolated spikes at <code>t=22, 41, 63, 80</code> (<span class="math inline">\(\approx\)</span> 6–8<span class="math inline">\(\sigma\)</span>)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>labor_compounding_drift</code></td>
+<td style="text-align: left;"><code>compounding_drift</code></td>
+<td style="text-align: right;">152,585.43</td>
+<td style="text-align: right;">35,836.77</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">42</td>
+<td style="text-align: left;">Base <code>125k</code>, <code>+1.2%</code> MoM compounding drift</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="real-world-macro-proxies-legacy-baselines-milestone-5-verified" class="level3" data-number="5.2">
+<h3 data-number="5.2" class="anchored" data-anchor-id="real-world-macro-proxies-legacy-baselines-milestone-5-verified"><span class="header-section-number">5.2</span> 4.2 Real-World Macro Proxies &amp; Legacy Baselines (Milestone 5 — Verified)</h3>
+<ul>
+<li><strong>U.S. Census Bureau EITS Proxies (<code>census_loader.py</code>):</strong> Four primary-source monthly series pulled via authenticated API from <code>api.census.gov/data/timeseries/eits/</code> and cached in <code>public_showcase/data/census/census_macro_panel.csv</code> (<strong>106 valid months</strong>, <code>2018-01-01</code> to <code>2026-10-01</code>, no missing observations):
+<ul>
+<li><code>M3_NXA_NO_SA</code> (<code>mfg_capgoods_neworders_sa</code>): M3 Nondefense Capital Goods ex-Aircraft New Orders (SA).</li>
+<li><code>MWTS_42_SM_SA</code> (<code>wholesale_sales_sa</code>): MWTS Total Merchant Wholesalers Monthly Sales (SA).</li>
+<li><code>MRTS_44000_SM_SA</code> (<code>retail_sales_sa</code>): MRTS Retail Trade Sales ex-Food Services (SA).</li>
+<li><code>MRTS_44000_SM_NSA</code> (<code>retail_sales_nsa</code>): MRTS Retail Trade Sales ex-Food Services (NSA — preserves raw calendar seasonality). Each series excludes sampling-error companion rows (<code>error_data == "no"</code>) and aligns onto a continuous monthly <code>MS</code> grid with explicit <code>was_missing</code> flags.</li>
+</ul></li>
+<li><strong>Strictly Causal Baselines (<code>baselines.py</code>):</strong> Expanding additive Holt-Winters (<code>statsmodels</code>), non-robust STL + trailing 3-month MA, and static <code>±5%</code> YoY materiality. Live smoke test on <code>MRTS_44000_SM_NSA</code> (106 months): Holt-Winters (<code>5 alarms</code>, <code>2.94%</code> 1-step MAPE), STL+MA3 (<code>9 alarms</code>, <code>2.95%</code>), Static <code>±5%</code> YoY (<code>35 alarms</code>, <code>5.76%</code>).</li>
+<li><strong>Comparative Private Baselines (Milestone 6):</strong> Expanding Global Harmonic-OLS with <code>estimate_rlt_sigma</code> (<code>global_harmonic_rlt</code>) and causal MODWT detail-1 soft-thresholding (<code>gaussian_sureshrink</code>).</li>
+</ul>
+</section>
+<section id="head-to-head-benchmark-results-milestone-6-verified" class="level3" data-number="5.3">
+<h3 data-number="5.3" class="anchored" data-anchor-id="head-to-head-benchmark-results-milestone-6-verified"><span class="header-section-number">5.3</span> 4.3 Head-to-Head Benchmark Results (Milestone 6 — Verified)</h3>
+<p>All benchmarks below are generated reproducibly by <code>private_engine/scripts/run_benchmarks.py</code>. Note that the synthetic suite scores <strong>underlying run-rate MAPE (%)</strong> against noise-free ground truth, whereas the Census EITS panel scores <strong>1-step actual MAPE (%)</strong> and persistent alarms across the 82 post-warmup monitored months.</p>
+<section id="synthetic-96-month-pl-underlying-run-rate-mape" class="level4" data-number="5.3.1">
+<h4 data-number="5.3.1" class="anchored" data-anchor-id="synthetic-96-month-pl-underlying-run-rate-mape"><span class="header-section-number">5.3.1</span> Synthetic 96-Month P&amp;L (Underlying Run-Rate MAPE %)</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 10%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Series / Regime</th>
+<th style="text-align: center;"><code>tool2_haar</code></th>
+<th style="text-align: center;"><code>tool2_d4</code></th>
+<th style="text-align: center;"><code>holt_winters</code></th>
+<th style="text-align: center;"><code>stl_ma3</code></th>
+<th style="text-align: center;"><code>global_harmonic_rlt</code></th>
+<th style="text-align: center;"><code>static_yoy_5pct</code></th>
+<th style="text-align: center;"><code>gaussian_sureshrink</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>rev_stable_seasonal</code></td>
+<td style="text-align: center;"><strong>0.66</strong></td>
+<td style="text-align: center;">0.68</td>
+<td style="text-align: center;">0.74</td>
+<td style="text-align: center;">1.15</td>
+<td style="text-align: center;">1.36</td>
+<td style="text-align: center;">2.50</td>
+<td style="text-align: center;">2.50</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>opex_heavy_tail_spikes</code></td>
+<td style="text-align: center;"><strong>1.13</strong></td>
+<td style="text-align: center;">1.14</td>
+<td style="text-align: center;">1.81</td>
+<td style="text-align: center;">3.20</td>
+<td style="text-align: center;">1.43</td>
+<td style="text-align: center;">2.90</td>
+<td style="text-align: center;">2.90</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>labor_compounding_drift</code></td>
+<td style="text-align: center;">2.00</td>
+<td style="text-align: center;">2.17</td>
+<td style="text-align: center;"><strong>1.83</strong></td>
+<td style="text-align: center;">3.06</td>
+<td style="text-align: center;">7.96</td>
+<td style="text-align: center;">9.45</td>
+<td style="text-align: center;">9.46</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>cogs_variance_regime</code></td>
+<td style="text-align: center;">2.08</td>
+<td style="text-align: center;">2.18</td>
+<td style="text-align: center;">1.37</td>
+<td style="text-align: center;">2.66</td>
+<td style="text-align: center;"><strong>0.70</strong></td>
+<td style="text-align: center;">3.26</td>
+<td style="text-align: center;">3.24</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>rev_mutating_seasonality</code></td>
+<td style="text-align: center;">5.95</td>
+<td style="text-align: center;">6.49</td>
+<td style="text-align: center;">4.41</td>
+<td style="text-align: center;"><strong>3.84</strong></td>
+<td style="text-align: center;">5.69</td>
+<td style="text-align: center;">4.78</td>
+<td style="text-align: center;">4.80</td>
+</tr>
+</tbody>
+</table>
+<div id="fig-synth-benchmarks" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-synth-benchmarks-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="../artifacts/fig1_synthetic_benchmarks.png" class="img-fluid figure-img" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-synth-benchmarks-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;1: Synthetic 96-Month P&amp;L: Underlying Run-Rate MAPE (%) by Model
+</figcaption>
+</figure>
+</div>
+<ul>
+<li><strong>Control &amp; spike immunity:</strong> <code>tool2_haar</code> achieves the lowest run-rate error on both the stationary control (<code>0.66%</code>) and heavy-tail spikes (<code>1.13%</code>), staying close to Holt-Winters on compounding drift (<code>2.00%</code> vs.&nbsp;<code>1.83%</code>) while avoiding the drift breakdown of global harmonic OLS (<code>7.96%</code>) and static YoY (<code>9.45%</code>).</li>
+<li><strong>Post-break adaptation trade-off:</strong> On <code>cogs_variance_regime</code> (<code>global_harmonic_rlt</code> at <code>0.70%</code>) and <code>rev_mutating_seasonality</code> (<code>stl_ma3</code> at <code>3.84%</code>, <code>holt_winters</code> at <code>4.41%</code>), Tool 2’s higher run-rate MAPE reflects more gradual post-break state adaptation rather than noise overfitting.</li>
+<li><strong>Thresholding baseline:</strong> <code>gaussian_sureshrink</code> closely mirrors <code>static_yoy_5pct</code> across all five regimes because its universal soft threshold zeroes out most detail-1 coefficients, collapsing the forecast back to the <code>t - 12</code> lag.</li>
+</ul>
+</section>
+<section id="u.s.-census-eits-macro-panel-106-months-2018-01-to-2026-10" class="level4" data-number="5.3.2">
+<h4 data-number="5.3.2" class="anchored" data-anchor-id="u.s.-census-eits-macro-panel-106-months-2018-01-to-2026-10"><span class="header-section-number">5.3.2</span> U.S. Census EITS Macro Panel (106 Months, 2018-01 to 2026-10)</h4>
+<p>Values report <strong>1-step actual MAPE (%) / total persistent alarms</strong>. Forensic <code>LA(8)</code> diagnostics confirm exact MODWT variance decomposition across all four series (<code>anova_err</code> between <code>3.31e-05</code> and <code>8.73e-03</code>), with only <code>MRTS_44000_SM_SA</code> flagging statistically significant variance breaks (<code>2/3</code>, <span class="math inline">\(p &lt; 0.05\)</span>) and no series flagging a seasonal mutation break.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 8%">
+<col style="width: 10%">
+<col style="width: 10%">
+<col style="width: 10%">
+<col style="width: 10%">
+<col style="width: 10%">
+<col style="width: 10%">
+<col style="width: 10%">
+<col style="width: 10%">
+<col style="width: 10%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Series ID</th>
+<th style="text-align: center;"><code>sig_var_breaks</code> (<code>LA(8)</code>)</th>
+<th style="text-align: center;"><code>anova_err</code> (<code>LA(8)</code>)</th>
+<th style="text-align: center;"><code>tool2_haar</code></th>
+<th style="text-align: center;"><code>tool2_d4</code></th>
+<th style="text-align: center;"><code>holt_winters</code></th>
+<th style="text-align: center;"><code>stl_ma3</code></th>
+<th style="text-align: center;"><code>global_harmonic_rlt</code></th>
+<th style="text-align: center;"><code>static_yoy_5pct</code></th>
+<th style="text-align: center;"><code>gaussian_sureshrink</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>M3_NXA_NO_SA</code></td>
+<td style="text-align: center;">0/3</td>
+<td style="text-align: center;"><code>3.31e-05</code></td>
+<td style="text-align: center;">3.295% / 9</td>
+<td style="text-align: center;">4.245% / 15</td>
+<td style="text-align: center;"><strong>1.456% / 4</strong></td>
+<td style="text-align: center;">2.914% / 10</td>
+<td style="text-align: center;">4.810% / 5</td>
+<td style="text-align: center;">6.507% / 43</td>
+<td style="text-align: center;">6.517% / 66</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>MRTS_44000_SM_NSA</code></td>
+<td style="text-align: center;">0/3</td>
+<td style="text-align: center;"><code>4.94e-03</code></td>
+<td style="text-align: center;">3.179% / <strong>0</strong></td>
+<td style="text-align: center;">3.567% / 2</td>
+<td style="text-align: center;"><strong>2.944% / 5</strong></td>
+<td style="text-align: center;">2.948% / 9</td>
+<td style="text-align: center;">5.586% / 3</td>
+<td style="text-align: center;">5.756% / 35</td>
+<td style="text-align: center;">5.733% / 17</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>MRTS_44000_SM_SA</code></td>
+<td style="text-align: center;"><strong>2/3</strong></td>
+<td style="text-align: center;"><code>5.19e-03</code></td>
+<td style="text-align: center;">3.365% / 26</td>
+<td style="text-align: center;">4.591% / 18</td>
+<td style="text-align: center;"><strong>2.340% / 5</strong></td>
+<td style="text-align: center;">2.576% / 12</td>
+<td style="text-align: center;">4.574% / 7</td>
+<td style="text-align: center;">5.603% / 35</td>
+<td style="text-align: center;">5.651% / 65</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>MWTS_42_SM_SA</code></td>
+<td style="text-align: center;">0/3</td>
+<td style="text-align: center;"><code>8.73e-03</code></td>
+<td style="text-align: center;">5.221% / 33</td>
+<td style="text-align: center;">6.767% / 24</td>
+<td style="text-align: center;"><strong>2.533% / 7</strong></td>
+<td style="text-align: center;">3.888% / 11</td>
+<td style="text-align: center;">5.739% / 10</td>
+<td style="text-align: center;">8.139% / 45</td>
+<td style="text-align: center;">8.158% / 65</td>
+</tr>
+</tbody>
+</table>
+<div id="fig-census-monitors" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-census-monitors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="../artifacts/fig2_census_macro_monitors.png" class="img-fluid figure-img" style="width:100.0%">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-census-monitors-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;2: U.S. Census EITS Panel (2018-2026): Causal MODWT Tool 2 (haar)
+</figcaption>
+</figure>
+</div>
+<ul>
+<li><strong>NSA vs.&nbsp;SA monitoring behavior:</strong> <code>tool2_haar</code> remains quiet on raw seasonal retail (<code>MRTS_44000_SM_NSA</code>: <strong>0 alarms</strong>, <code>3.179%</code> MAPE) and triggers modestly on manufacturing (<code>M3_NXA_NO_SA</code>: <strong>9 alarms</strong>, <code>3.295%</code>), but fires frequently on seasonally adjusted retail (<code>26</code> alarms) and wholesale (<code>33</code> alarms) while carrying higher 1-step MAPE than Holt-Winters.</li>
+<li><strong>Legacy baseline noise:</strong> Without trend/seasonal adaptation, <code>static_yoy_5pct</code> (<code>35–45</code> alarms) and <code>gaussian_sureshrink</code> (<code>17–66</code> alarms) over-alert across the panel.</li>
+</ul>
+<hr>
+</section>
+</section>
+</section>
+<section id="engineering-verification-calibration-log" class="level2" data-number="6">
+<h2 data-number="6" class="anchored" data-anchor-id="engineering-verification-calibration-log"><span class="header-section-number">6</span> 5. Engineering Verification &amp; Calibration Log</h2>
+<section id="automated-test-suite-progression" class="level3" data-number="6.1">
+<h3 data-number="6.1" class="anchored" data-anchor-id="automated-test-suite-progression"><span class="header-section-number">6.1</span> 5.1 Automated Test Suite Progression</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Milestone</th>
+<th style="text-align: left;">Module(s)</th>
+<th style="text-align: left;">Initial Run</th>
+<th style="text-align: left;">Root Cause Found &amp; Mathematical Fix Applied</th>
+<th style="text-align: left;">Verified Result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>M1</strong></td>
+<td style="text-align: left;"><code>modwt_core.py</code>, <code>test_modwt_core.py</code></td>
+<td style="text-align: left;">28 pass / 6 skip</td>
+<td style="text-align: left;">All QMF, vanishing-moment, shift-invariance, ANOVA, MRA, and causal anti-leakage tests passed on first run.</td>
+<td style="text-align: left;"><strong>28 pass / 6 skip</strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>M2</strong></td>
+<td style="text-align: left;"><code>rlt_scale.py</code>, <code>test_rlt_scale.py</code>, <code>synthetic_pnl.py</code></td>
+<td style="text-align: left;">35 pass / 6 skip</td>
+<td style="text-align: left;">Verified Gaussian consistency, <span class="math inline">\(10^6\)</span> dollar-scale invariance, bounded spike influence, and causal expanding RLT.</td>
+<td style="text-align: left;"><strong>35 pass / 6 skip</strong></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>M3</strong></td>
+<td style="text-align: left;"><code>forensic_mra.py</code>, <code>test_forensic_mra.py</code></td>
+<td style="text-align: left;">39 pass / 2 fail / 6 skip</td>
+<td style="text-align: left;">(1) OpEx spike ratio <code>1.287</code> vs <code>&gt; 1.30</code> from multi-tap <code>LA(8)</code> smearing <span class="math inline">\(\to\)</span> raised <code>rlt_u</code> from <code>0.5</code> to <code>1.0</code>. (2) Distance-max seasonal break hit <code>t=35</code> (edge-pull bias from larger <code>62k</code> post-break amplitude) <span class="math inline">\(\to\)</span> replaced with Chow/Bai-Perron piecewise <span class="math inline">\(\text{SSE}(k)\)</span> minimization.</td>
+<td style="text-align: left;"><strong>41 pass / 6 skip</strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>M4 — Iter 1</strong></td>
+<td style="text-align: left;"><code>causal_monitor.py</code>, <code>test_causality.py</code></td>
+<td style="text-align: left;">61 pass / 6 fail / 6 skip</td>
+<td style="text-align: left;">12-mo OLS slope caused autocorrelation whipsaw (pre-break false alarms + <code>t=41</code> spike escalation) and absorbed compounding drift until <code>t=83</code>. <span class="math inline">\(\to\)</span> Replaced with velocity-stabilized fixed-gain trend + spike-gated CUSUM.</td>
+<td style="text-align: left;">63 pass / 4 fail / 6 skip</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>M4 — Iter 2</strong></td>
+<td style="text-align: left;"><code>causal_monitor.py</code></td>
+<td style="text-align: left;">63 pass / 4 fail / 6 skip</td>
+<td style="text-align: left;"><code>trend_level=2</code> group delay too short (<span class="math inline">\(\delta_2 = 1.50\)</span>–<span class="math inline">\(1.90\)</span> mo) to expose <code>+1.2%</code> drift cleanly (<code>t=59</code>/<code>64</code>); 3-mo window dropped January watch over March seasonal zero-crossing (<code>t=52</code>). <span class="math inline">\(\to\)</span> Moved to <code>trend_level=3</code> (<span class="math inline">\(\tilde{S}_3\)</span>) and <code>watch_window=4</code>.</td>
+<td style="text-align: left;">65 pass / 2 fail / 6 skip</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>M4 — Iter 3</strong></td>
+<td style="text-align: left;"><code>causal_monitor.py</code></td>
+<td style="text-align: left;">65 pass / 2 fail / 6 skip</td>
+<td style="text-align: left;"><code>haar</code> drift hit <code>CUSUM=5.02</code> vs <code>5.5</code> at <code>t=54</code>; <code>d4</code> double-hit marginal warmup-tail errors (<code>t=24: -2.79</code>, <code>t=27: -2.86</code>) at <code>watch_z=2.75</code>. <span class="math inline">\(\to\)</span> Standardized to Shewhart <code>watch_z=3.0</code>, Montgomery <code>cusum_h=5.0</code>, and continuous <code>w_rlt</code>-weighted CUSUM.</td>
+<td style="text-align: left;">66 pass / 1 fail / 6 skip</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>M4 — Iter 4</strong></td>
+<td style="text-align: left;"><code>test_causality.py</code> (multi-seed update)</td>
+<td style="text-align: left;"><code>d4</code> hit <code>t=53</code> vs <code>&lt;=51</code> on <code>seed=42</code></td>
+<td style="text-align: left;">Pure threshold rounding (<code>t=49</code> landed at <code>-2.90σ</code> vs <code>-3.03σ</code> on <code>haar</code>). Retained defaults without overfitting to <code>seed=42</code>; added 25-seed latency ensemble assertion.</td>
+<td style="text-align: left;"><strong>67 pass / 6 skip</strong></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="multi-seed-calibration-diagnostics-100-seeds-n-96-locked-m4-defaults" class="level3" data-number="6.2">
+<h3 data-number="6.2" class="anchored" data-anchor-id="multi-seed-calibration-diagnostics-100-seeds-n-96-locked-m4-defaults"><span class="header-section-number">6.2</span> 5.2 Multi-Seed Calibration Diagnostics (100 Seeds, <code>n = 96</code>, Locked M4 Defaults)</h3>
+<p>Full results exported to <code>public_showcase/artifacts/multiseed_5regime_100seeds.csv</code>.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 9%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: center;">Wavelet</th>
+<th style="text-align: left;">Account</th>
+<th style="text-align: center;">Detect Rate</th>
+<th style="text-align: center;">Median Lag (mo)</th>
+<th style="text-align: center;">Mean Lag (mo)</th>
+<th style="text-align: center;">p90 Lag (mo)</th>
+<th style="text-align: center;">Pre-Break FA Seeds</th>
+<th style="text-align: center;">Mean FA %</th>
+<th style="text-align: center;">Spike Persist %</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: center;"><code>haar</code></td>
+<td style="text-align: left;"><code>rev_stable_seasonal</code></td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;"><strong>0.60%</strong></td>
+<td style="text-align: center;">?</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;"><code>haar</code></td>
+<td style="text-align: left;"><code>cogs_variance_regime</code></td>
+<td style="text-align: center;">95/100</td>
+<td style="text-align: center;">9.0</td>
+<td style="text-align: center;">11.35</td>
+<td style="text-align: center;">26.6</td>
+<td style="text-align: center;"><strong>12</strong></td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;"><code>haar</code></td>
+<td style="text-align: left;"><code>opex_heavy_tail_spikes</code></td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;"><strong>1.77%</strong></td>
+<td style="text-align: center;"><strong>2.3%</strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: center;"><code>haar</code></td>
+<td style="text-align: left;"><code>labor_compounding_drift</code></td>
+<td style="text-align: center;">100/100</td>
+<td style="text-align: center;">9.0</td>
+<td style="text-align: center;">9.13</td>
+<td style="text-align: center;">12.0</td>
+<td style="text-align: center;"><strong>12</strong></td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;"><code>haar</code></td>
+<td style="text-align: left;"><code>rev_mutating_seasonality</code></td>
+<td style="text-align: center;">100/100</td>
+<td style="text-align: center;">1.0</td>
+<td style="text-align: center;"><strong>1.83</strong></td>
+<td style="text-align: center;">3.0</td>
+<td style="text-align: center;"><strong>7</strong></td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;"><code>d4</code></td>
+<td style="text-align: left;"><code>rev_stable_seasonal</code></td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;"><strong>0.60%</strong></td>
+<td style="text-align: center;">?</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;"><code>d4</code></td>
+<td style="text-align: left;"><code>cogs_variance_regime</code></td>
+<td style="text-align: center;"><strong>99/100</strong></td>
+<td style="text-align: center;">9.0</td>
+<td style="text-align: center;"><strong>10.39</strong></td>
+<td style="text-align: center;"><strong>19.2</strong></td>
+<td style="text-align: center;">29</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;"><code>d4</code></td>
+<td style="text-align: left;"><code>opex_heavy_tail_spikes</code></td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">4.10%</td>
+<td style="text-align: center;">4.3%</td>
+</tr>
+<tr class="odd">
+<td style="text-align: center;"><code>d4</code></td>
+<td style="text-align: left;"><code>labor_compounding_drift</code></td>
+<td style="text-align: center;">100/100</td>
+<td style="text-align: center;"><strong>8.0</strong></td>
+<td style="text-align: center;"><strong>7.43</strong></td>
+<td style="text-align: center;"><strong>10.1</strong></td>
+<td style="text-align: center;">20</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+</tr>
+<tr class="even">
+<td style="text-align: center;"><code>d4</code></td>
+<td style="text-align: left;"><code>rev_mutating_seasonality</code></td>
+<td style="text-align: center;">100/100</td>
+<td style="text-align: center;">1.0</td>
+<td style="text-align: center;">1.95</td>
+<td style="text-align: center;">3.0</td>
+<td style="text-align: center;">18</td>
+<td style="text-align: center;">?</td>
+<td style="text-align: center;">?</td>
+</tr>
+</tbody>
+</table>
+<p><em>Key empirical takeaway:</em> <code>haar</code> provides stronger precision as a default monitor?keeping OpEx spike escalation at <code>2.3%</code> and cutting pre-break false-alarm seeds roughly in half versus <code>d4</code> across all three break regimes (<code>12 vs. 29</code>, <code>12 vs. 20</code>, <code>7 vs. 18</code>). <code>d4</code> trades higher false-alarm sensitivity for slightly faster detection on gradual variance shifts (<code>99/100</code> vs.&nbsp;<code>95/100</code>) and compounding drift (<code>7.43</code> vs.&nbsp;<code>9.13</code> mo mean lag).</p>
+<hr>
+</section>
+</section>
+<section id="known-limitations-trade-offs-future-enhancements" class="level2" data-number="7">
+<h2 data-number="7" class="anchored" data-anchor-id="known-limitations-trade-offs-future-enhancements"><span class="header-section-number">7</span> 6. Known Limitations, Trade-Offs &amp; Future Enhancements</h2>
+<section id="warmup-horizon-vs.-harmonic-parsimony" class="level3" data-number="7.1">
+<h3 data-number="7.1" class="anchored" data-anchor-id="warmup-horizon-vs.-harmonic-parsimony"><span class="header-section-number">7.1</span> 6.1 Warmup Horizon vs.&nbsp;Harmonic Parsimony</h3>
+<p>Expanding <code>warmup</code> from 24 to 36 months lowers overfitting on stationary lines (moving from 2 to 3 observations per calendar month and expanding <code>d4</code>’s clean interior <span class="math inline">\(L_3\)</span> tail from 3 to 15 values), with diminishing returns at 48 months. However, longer warmups risk swallowing real regime breaks into the baseline (e.g., <code>warmup = 48</code> overlaps <code>labor_compounding_drift</code> at <code>t=42</code>; <code>warmup = 36</code>–<code>48</code> starting in 2018 overlaps the 2020 COVID shock on the U.S. Census EITS series).</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 13%">
+<col style="width: 17%">
+<col style="width: 17%">
+<col style="width: 17%">
+<col style="width: 17%">
+<col style="width: 17%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Warmup / Model Spec</th>
+<th style="text-align: center;"><span class="math inline">\(df = n - p\)</span></th>
+<th style="text-align: center;"><span class="math inline">\(p/n\)</span></th>
+<th style="text-align: center;">DoF Scale <span class="math inline">\(\sqrt{n/(n-p)}\)</span></th>
+<th style="text-align: center;">Obs / Calendar Mo</th>
+<th style="text-align: center;">Approx. 1-Step Std Inflation at <span class="math inline">\(t=n\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>n = 24, p = 8</code> (current default)</td>
+<td style="text-align: center;">16</td>
+<td style="text-align: center;">33.3%</td>
+<td style="text-align: center;"><span class="math inline">\(1.22\times\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">~+19.5%</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>n = 36, p = 8</code></td>
+<td style="text-align: center;">28</td>
+<td style="text-align: center;">22.2%</td>
+<td style="text-align: center;"><span class="math inline">\(1.13\times\)</span></td>
+<td style="text-align: center;">3</td>
+<td style="text-align: center;">~+13.3%</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>n = 48, p = 8</code></td>
+<td style="text-align: center;">40</td>
+<td style="text-align: center;">16.7%</td>
+<td style="text-align: center;"><span class="math inline">\(1.10\times\)</span></td>
+<td style="text-align: center;">4</td>
+<td style="text-align: center;">~+10.0%</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>n = 24, p = 4</code> (12-mo cycle only)</td>
+<td style="text-align: center;">20</td>
+<td style="text-align: center;">16.7%</td>
+<td style="text-align: center;"><span class="math inline">\(1.10\times\)</span></td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">~+12.3%</td>
+</tr>
+</tbody>
+</table>
+<p><em>(Approximations reflect orthogonal harmonics; mild finite-sample trend–sine correlation adds modest inflation.)</em> <strong>Future Candidate Upgrade:</strong> BIC/AICc harmonic pruning or ridge shrinkage on the 6-month and 4-month pairs inside <code>_robust_warmup_init</code> to capture most of the 48-month variance reduction without sacrificing live monitoring runway.</p>
+</section>
+<section id="resolved-verification-items" class="level3" data-number="7.2">
+<h3 data-number="7.2" class="anchored" data-anchor-id="resolved-verification-items"><span class="header-section-number">7.2</span> 6.2 Resolved Verification Items</h3>
+<ol type="1">
+<li><strong>R <code>waveslim</code> Oracle Parity:</strong> Executed <code>private_engine/oracle_r/verify_waveslim.R</code> via <code>E:\R-4.5.2\bin\Rscript.exe</code>; full <code>pytest</code> suite passes at <strong>73 passed, 0 skipped</strong>.</li>
+<li><strong>SA-Series Alarm Audit:</strong> Both <code>MRTS_44000_SM_SA</code> (<code>z = -28.72</code>) and <code>MWTS_42_SM_SA</code> (<code>z = -20.29</code>) first trigger on <strong><code>2020-04-01</code></strong> (COVID-19 lockdown shock), echo sharply on <strong><code>2021-04-01</code></strong> (<code>z = +13.26</code> and <code>+6.18</code>), and remain flagged as <code>Persistent Signal</code> during subsequent calm months (<code>is_watch = False</code>) due to sustained CUSUM drift / variance-regime state elevation.</li>
+<li><strong>BIC / AICc Harmonic Pruning (<code>warmup = 24</code>):</strong> Retaining <code>p = 8 (12+6+4mo)</code> outperforms <code>p = 4</code> and <code>p = 6</code> across AICc, BIC, and next-12m out-of-sample MAPE on both <code>rev_stable_seasonal</code> (<code>1.15%</code> vs.&nbsp;<code>2.12%</code> / <code>2.18%</code>) and <code>MRTS_44000_SM_NSA</code> (<code>5.67%</code> vs.&nbsp;<code>7.34%</code> / <code>6.18%</code>). No change to <code>_robust_warmup_init</code> is needed.</li>
+<li><strong>End-to-End Multi-Seed Coverage:</strong> Completed 100-seed runs across all five synthetic P&amp;L regimes for both <code>haar</code> and <code>d4</code> (Section 5.2).</li>
+</ol>
+<hr>
+</section>
+</section>
+<section id="current-repository-milestone-checkpoint" class="level2" data-number="8">
+<h2 data-number="8" class="anchored" data-anchor-id="current-repository-milestone-checkpoint"><span class="header-section-number">8</span> 7. Current Repository &amp; Milestone Checkpoint</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Path</th>
+<th style="text-align: left;">Role</th>
+<th style="text-align: left;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>public_showcase/docs/RESEARCH_DESIGN.md</code></td>
+<td style="text-align: left;">Pre-registration spec</td>
+<td style="text-align: left;">Updated to U.S. Census EITS</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>private_engine/src/wavelet_engine/modwt_core.py</code></td>
+<td style="text-align: left;">Pure-NumPy <code>haar</code>, <code>d4</code>, <code>la8</code> MODWT + MRA + causal core</td>
+<td style="text-align: left;">Verified (34 pass / 0 skip, <code>waveslim</code> oracle)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>private_engine/src/wavelet_engine/rlt_scale.py</code></td>
+<td style="text-align: left;">Scale-normalized RLT dispersion + dampening + causal track</td>
+<td style="text-align: left;">Verified (7 pass)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>private_engine/src/wavelet_engine/forensic_mra.py</code></td>
+<td style="text-align: left;">Tool 1 forensic MRA, Percival EDF, ICSS, SSE seasonal scan</td>
+<td style="text-align: left;">Verified (6 pass)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>private_engine/src/wavelet_engine/causal_monitor.py</code></td>
+<td style="text-align: left;">Tool 2 causal monitor (<code>haar</code>/<code>d4</code>, scorecard, drift/var/seas)</td>
+<td style="text-align: left;">Verified (26 pass)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>private_engine/oracle_r/verify_waveslim.R</code></td>
+<td style="text-align: left;">Optional independent R numerical oracle</td>
+<td style="text-align: left;">Verified (<code>E:\R-4.5.2\bin\Rscript.exe</code>)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>public_showcase/src/showcase/synthetic_pnl.py</code></td>
+<td style="text-align: left;">96-month 5-regime synthetic P&amp;L generator (<code>broken_pnl_96m.csv</code>)</td>
+<td style="text-align: left;">Verified &amp; exported</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>public_showcase/src/showcase/census_loader.py</code></td>
+<td style="text-align: left;">U.S. Census EITS API fetcher/cacher (<code>M3</code>, <code>MWTS</code>, <code>MRTS</code> SA/NSA)</td>
+<td style="text-align: left;">Verified (106-mo cached CSV)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>public_showcase/src/showcase/baselines.py</code></td>
+<td style="text-align: left;">Causal Holt-Winters, STL+MA3, static <code>±5%</code> YoY baselines</td>
+<td style="text-align: left;">Verified on Census &amp; synthetic</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>private_engine/scripts/run_benchmarks.py</code></td>
+<td style="text-align: left;">Milestone 6 head-to-head CSV + figure exporter</td>
+<td style="text-align: left;">Verified &amp; executed</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>public_showcase/artifacts/</code></td>
+<td style="text-align: left;">Summary CSVs (<code>synthetic</code>, <code>census</code>) &amp; figures (<code>fig1</code>, <code>fig2</code>)</td>
+<td style="text-align: left;">Generated</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>public_showcase/report/working_paper.qmd</code></td>
+<td style="text-align: left;">Working paper &amp; checkpoint record</td>
+<td style="text-align: left;">Current working paper (this file)</td>
+</tr>
+</tbody>
+</table>
+<hr>
+</section>
+<section id="references" class="level2" data-number="9">
+<h2 data-number="9" class="anchored" data-anchor-id="references"><span class="header-section-number">9</span> References</h2>
+<ul>
+<li>Gençay, R., Selçuk, F., &amp; Whitcher, B. (2001). <em>An Introduction to Wavelets and Other Filtering Methods in Finance and Economics.</em> Academic Press.</li>
+<li>Inclán, C., &amp; Tiao, G. C. (1994). Use of cumulative sums of squares for retrospective detection of changes of variance. <em>Journal of the American Statistical Association</em>, 89(427), 913–923.</li>
+<li>Montgomery, D. C. <em>Introduction to Statistical Quality Control.</em> (CUSUM reference pairing <span class="math inline">\(k = 0.5, h = 5.0\)</span>).</li>
+<li>Percival, D. B., &amp; Walden, A. T. (2000). <em>Wavelet Methods for Time Series Analysis.</em> Cambridge University Press.</li>
+<li>U.S. Census Bureau. <em>Economic Indicators Time Series (EITS) API</em> (<code>m3</code>, <code>mwts</code>, <code>mrts</code>).</li>
+<li>Whitcher, B., Guttorp, P., &amp; Percival, D. B. (2000). Wavelet analysis of covariance with application to atmospheric time series. <em>Journal of Geophysical Research: Atmospheres</em>, 105(D11), 14941–14962.</li>
+</ul>
+
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

@@ -1,0 +1,11 @@
+wavelet,account,detect_rate,med_lag_mo,mean_lag_mo,p90_lag_mo,pre_break_fa_seeds,mean_fa_pct,spike_persist_pct
+haar,rev_stable_seasonal,-,,,,,0.6,
+haar,cogs_variance_regime,95/100,9.0,11.35,26.6,12.0,,
+haar,opex_heavy_tail_spikes,-,,,,,1.77,2.3
+haar,labor_compounding_drift,100/100,9.0,9.13,12.0,12.0,,
+haar,rev_mutating_seasonality,100/100,1.0,1.83,3.0,7.0,,
+d4,rev_stable_seasonal,-,,,,,0.6,
+d4,cogs_variance_regime,99/100,9.0,10.39,19.2,29.0,,
+d4,opex_heavy_tail_spikes,-,,,,,4.1,4.3
+d4,labor_compounding_drift,100/100,8.0,7.43,10.1,20.0,,
+d4,rev_mutating_seasonality,100/100,1.0,1.95,3.0,18.0,,
